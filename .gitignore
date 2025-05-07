@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+.idea
+notes.md
+.*.local
+
+*.pdf
+src/public/uploads/*
