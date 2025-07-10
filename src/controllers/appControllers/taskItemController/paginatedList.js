@@ -1,8 +1,8 @@
 const { migrate } = require('./migrate');
 
 const { Models } = require('@/models/utils/models');
-const { BaseUtils } = require('@/models/utils/baseUtils');
-const { TaskItemUtils } = require('@/models/utils/taskItemUtils');
+const { BaseService } = require('@/services/baseService');
+const { TaskItemService } = require('@/services/taskItemService');
 
 const { Reponses } = require('@/helpers');
 
@@ -14,22 +14,22 @@ const paginatedList = async (Model, req, res) => {
     sortBy = 'created',
     sortValue = -1,
     filter,
-    equal,
-    q,
-    fields,
+    // equal,
+    // q,
+    // fields,
   } = req.body;
   sortBy = Models.parseSortBy(sortBy);
   page = page || 1;
   limit = parseInt(items) || 10;
   const skip = page * limit - limit;
 
-  fields = Models.getFilter(q, fields ? fields.split(',').map((x) => x.trim()) : []);
-  fields = { ...fields, ...Models.getFilters(filter) };
+  // fields = Models.getFilter(q, fields ? fields.split(',').map((x) => x.trim()) : []);
+  let fields = Models.getFilters(filter);
   let sorts = Models.getSorts(sortBy, sortValue);
 
   const query = [
-    ...BaseUtils.getFilterLookup(),
-    ...TaskItemUtils.getLookup(),
+    ...BaseService.getFilterLookup(),
+    ...TaskItemService.getLookup(),
     {
       $match: { ...fields },
     },
@@ -48,14 +48,14 @@ const paginatedList = async (Model, req, res) => {
           ...query,
           {
             $project: {
-              ...BaseUtils.getFilterResultProject(),
-              ...TaskItemUtils.getFilterResultProject(),
+              ...BaseService.getFilterResultProject(),
+              ...TaskItemService.getFilterResultProject(),
             },
           },
           ...sorts,
-          ...BaseUtils.getFilterSkip(skip, limit),
+          ...BaseService.getFilterSkip(skip, limit),
         ],
-        count: [...query, ...BaseUtils.getFilterCount()],
+        count: [...query, ...BaseService.getFilterCount()],
       },
     },
   ];

@@ -1,8 +1,8 @@
-const { migrate } = require('./migrate');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+// const { migrate } = require('./migrate');
+// const { BaseService } = require('@/services/baseService');
 
 const { Models } = require('@/models/utils/models');
-const { LogUtils } = require('@/models/utils/logUtils');
+// const { LogService } = require('@/services/logService');
 const { Texts, Dates, Reponses } = require('@/helpers');
 
 const create = async (Model, req, res) => {
@@ -13,7 +13,7 @@ const create = async (Model, req, res) => {
   enabled = enabled ? true : false;
 
   // check item
-  if (await Models.isSettingKeyExist(Model, null, settingKey))
+  if (await Models.isItemExist(Model, null, { settingKey: settingKey }))
     return res.status(403).json(Reponses.error('Item code already exist'));
 
   // reset value
@@ -42,16 +42,9 @@ const create = async (Model, req, res) => {
   }).save();
 
   if (result) {
-    LogUtils.addLog(
-      [result._id],
-      Model.modelName,
-      `create_${Model.modelName}`,
-      Models.parseLogDetail(Model.modelName, result),
-      req.user.id
-    );
-    const item = await Models.getItemById(Model, result._id, BaseUtils.getPopulate());
-
-    return res.status(200).json(Reponses.success(migrate(item)));
+    // const item = await Models.getItemById(Model, result._id, BaseService.getPopulate());
+    // return res.status(200).json(Reponses.success(migrate(item)));
+    return res.status(200).json(Reponses.success(null));
   }
 
   return res.status(403).json(Reponses.error('Failed'));

@@ -1,4 +1,4 @@
-const { UserUtils } = require('@/models/utils/userUtils');
+const { UserService } = require('@/services/userService');
 const { Reponses } = require('@/helpers');
 
 const updatePassword = async (userModel, req, res) => {
@@ -6,10 +6,10 @@ const updatePassword = async (userModel, req, res) => {
 
   let { newPassword } = req.body;
 
-  const rsMsg = UserUtils.validatePassword(newPassword);
+  const rsMsg = UserService.validatePassword(newPassword);
   if (rsMsg) return res.status(403).json(Reponses.error(rsMsg));
 
-  const result = await UserUtils.updatePassword(userProfile.id, newPassword);
+  const result = await UserService.updatePassword(userProfile.id, newPassword);
   if (!result) return res.status(200).json(Reponses.success(null));
 
   return res.status(403).json(Reponses.error('Failed'));

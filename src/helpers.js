@@ -350,14 +350,16 @@ exports.Texts = {
       .replace(/\s+/g, '');
   },
 
-  normalize: function (value = '') {
+  normalize: function (value = '', isLowerCase = true) {
+    if (isLowerCase) {
+      value = value.toLowerCase();
+    }
     return value
-      .toLowerCase()
       .trim()
       .split('')
       .map((char) => this.mapVnText[char] ?? char)
       .join('')
-      .replace(/[^a-z0-9]/g, ' ')
+      .replace(/[^a-zA-Z0-9]/g, ' ')
       .trim()
       .replace(/\s+/g, ' ');
   },
@@ -383,11 +385,30 @@ exports.Texts = {
     return values.join(' ');
   },
 
+  isNumber: function (value = '') {
+    return !isNaN(parseFloat(value)) && isFinite(value);
+  },
+
   parseInt: function (value, defaultValue = 0) {
     if (typeof value == 'number') return value;
 
-    if (typeof value == 'string') {
+    if (typeof value == 'string' && value.trim()) {
       return parseInt(value.trim().replace(/[^0-9]/g, ''));
+    }
+    if (typeof value == 'object') {
+      if (value instanceof Date) return value.getTime();
+      if (Array.isArray(value)) return value.length;
+    }
+    if (typeof value == 'boolean') return value ? 1 : 0;
+
+    return defaultValue;
+  },
+
+  parseFloat: function (value, defaultValue = 0) {
+    if (typeof value == 'number') return value;
+
+    if (typeof value == 'string' && value.trim()) {
+      return parseFloat(value.trim().replace(/[^0-9]/g, ''));
     }
     if (typeof value == 'object') {
       if (value instanceof Date) return value.getTime();
@@ -400,6 +421,13 @@ exports.Texts = {
 
   parseOnlyNumber: function (value = '') {
     return value.trim().replace(/[^0-9]/g, '');
+  },
+
+  ellipsis: function (str, maxLength) {
+    if (str.length > maxLength) {
+      return str.substring(0, maxLength - 3) + '...';
+    }
+    return str;
   },
 };
 
@@ -491,6 +519,25 @@ exports.Files = {
         if (err) console.error(`Error deleting file ${filePath}:`, err);
         else console.log(`Deleted file: ${filePath}`);
       });
+  },
+};
+
+exports.Excels = {
+  replacePlaceholder: (value, placeholder, replacement) => {
+    if (!value || typeof value == 'undefined') return value;
+
+    if (typeof value === 'string')
+      if (value.includes(placeholder)) return value.replace(placeholder, replacement);
+
+    if (typeof value === 'object')
+      if (value.richText && value.richText?.length)
+        value.richText.forEach((item) => {
+          if (typeof item.text === 'string')
+            if (item.text.includes(placeholder))
+              item.text = item.text.replace(placeholder, replacement);
+        });
+
+    return value;
   },
 };
 

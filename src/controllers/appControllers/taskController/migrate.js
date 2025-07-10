@@ -1,5 +1,5 @@
-const { TaskUtils } = require('@/models/utils/taskUtils');
+const { TaskService } = require('@/services/taskService');
 
-exports.migrate = (result) => {
-  return TaskUtils.parse(result);
+exports.migrate = (result, isFlowEnabledChild = false, isLimit = false) => {
+  return TaskService.parse(result, isFlowEnabledChild, false, isLimit);
 };

@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
 
 const schema = new mongoose.Schema({
-  ...BaseUtils.getSchema(),
+  ...BaseService.getSchema(),
 
   name: {
     type: String,

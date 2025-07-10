@@ -1,7 +1,8 @@
-const { EmployeeUtils } = require('@/models/utils/employeeUtils');
-const { TaskUtils } = require('@/models/utils/taskUtils');
+const { EmployeeService } = require('@/services/employeeService');
+const { TaskService } = require('@/services/taskService');
+const { PriceService } = require('@/services/priceService');
 
-const { Logger } = require('@/helpers');
+const { Logger, Texts } = require('@/helpers');
 
 const axios = require('axios');
 
@@ -13,10 +14,11 @@ exports.Devices = {
       a: data.a,
       r: 0,
     };
+    let item = null;
 
     switch (parseInt(data.a)) {
       case 1: // Login
-        const userCode = await EmployeeUtils.getUserCode(data.UID, data.code, data.password);
+        const userCode = await EmployeeService.getUserCode(data.UID, data.code, data.password);
         if (userCode) {
           rs.userCode = userCode;
           rs.r = 1;
@@ -25,16 +27,25 @@ exports.Devices = {
         await this.send(deviceInfo, rs);
         break;
       case 2: // ValidateTask
-        if (await TaskUtils.isExistByCode(data.taskCode)) rs.r = 1;
+        item = await TaskService.getItemCanRunningByCode(data.taskCode);
+        if (item) {
+          rs.n = '';
+          rs.r = 1;
+
+          if (item?.productName) {
+            rs.n = Texts.ellipsis(Texts.normalize(item.productName, false), 20);
+          }
+        }
 
         await this.send(deviceInfo, rs);
         break;
       case 3: // Counting
         if (
-          await TaskUtils.countingIncrementTask(
+          await TaskService.countingIncrementTask(
             data.taskCode,
             deviceInfo?.devEui,
             data.userCode,
+            data.priceCode,
             data.total,
             false
           )
@@ -45,15 +56,29 @@ exports.Devices = {
         break;
       case 4: // Counting - Logout
         if (
-          await TaskUtils.countingIncrementTask(
+          await TaskService.countingIncrementTask(
             data.taskCode,
             deviceInfo?.devEui,
             data.userCode,
+            data.priceCode,
             data.total,
             true
           )
         )
           rs.r = 1;
+
+        await this.send(deviceInfo, rs);
+        break;
+      case 5: // Validate Price
+        item = await PriceService.getItemCanRunningByCode(data.priceCode);
+        if (item) {
+          rs.n = '';
+          rs.r = 1;
+
+          if (item?.code) {
+            rs.n = Texts.ellipsis(Texts.normalize(item.name, false), 20);
+          }
+        }
 
         await this.send(deviceInfo, rs);
         break;
@@ -99,14 +124,14 @@ exports.Devices = {
         .request(config)
         .then((response) => {
           Logger.log(
-            `[${deviceInfo?.deviceName}][${deviceInfo?.devEui}][SENT] ${
+            `[SENT][${deviceInfo?.deviceName}][${deviceInfo?.devEui}] ${
               JSON.stringify(data) || data
             } response: ${JSON.stringify(response.data)}`
           );
         })
         .catch((error) => {
           Logger.error(
-            `[${deviceInfo?.deviceName}][${deviceInfo?.devEui}][SEND] ${
+            `[SENT][${deviceInfo?.deviceName}][${deviceInfo?.devEui}] ${
               JSON.stringify(data) || data
             } error: ${error}`
           );

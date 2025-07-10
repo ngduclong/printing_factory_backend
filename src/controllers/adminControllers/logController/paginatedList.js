@@ -1,9 +1,9 @@
 const { migrate } = require('./migrate');
-const mongoose = require('mongoose');
-const UserModel = mongoose.model('User');
-const SettingModel = mongoose.model('Setting');
 
 const { Models } = require('@/models/utils/models');
+const { BaseService } = require('@/services/baseService');
+const { LogService } = require('@/services/logService');
+
 const { Reponses } = require('@/helpers');
 
 const paginatedList = async (Model, req, res) => {
@@ -23,102 +23,38 @@ const paginatedList = async (Model, req, res) => {
   limit = parseInt(items) || 10;
   const skip = page * limit - limit;
 
-  fields = Models.getFilter(q, fields ? fields.split(',').map((x) => x.trim()) : []);
-  fields = { ...fields, ...Models.getFilters(filter) };
+  // fields = Models.getFilter(q, fields ? fields.split(',').map((x) => x.trim()) : []);
+  fields = Models.getFilters(filter);
   let sorts = Models.getSorts(sortBy, sortValue);
+
+  const query = [
+    ...BaseService.getFilterLookup(),
+    {
+      $match: { ...fields },
+    },
+  ];
 
   const pipeline = [
     {
       $match: {
         removed: false,
+        // code: { $ne: 'DEFAULT' },
       },
     },
     {
       $facet: {
         result: [
+          ...query,
           {
-            $lookup: {
-              from: SettingModel.collection.name,
-              localField: 'Setting',
-              foreignField: '_id',
-              as: 'SettingInfo',
-            },
-          },
-          {
-            $unwind: {
-              path: '$SettingInfo',
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $lookup: {
-              from: UserModel.collection.name,
-              localField: 'createdBy',
-              foreignField: '_id',
-              as: 'createdByInfo',
-            },
-          },
-          {
-            $unwind: {
-              path: '$createdByInfo',
-              preserveNullAndEmptyArrays: true,
-            },
-          },
-          {
-            $match: {
-              ...fields,
-            },
-          },
-          {
-            $group: {
-              _id: '$_id',
-              model: { $first: '$model' },
-              action: { $first: '$action' },
-              Setting: {
-                $first: {
-                  _id: '$SettingInfo._id',
-                  settingKey: '$SettingInfo.settingKey',
-                  valueType: '$SettingInfo.valueType',
-                  settingValue: '$SettingInfo.settingValue',
-                  enabled: '$SettingInfo.enabled',
-                },
-              },
-              value: { $first: '$value' },
-              keyword: { $first: '$keyword' },
-              created: { $first: '$created' },
-              createdBy: {
-                $first: {
-                  _id: '$createdByInfo._id',
-                  name: '$createdByInfo.name',
-                  enabled: '$createdByInfo.enabled',
-                  removed: '$createdByInfo.removed',
-                },
-              },
+            $project: {
+              ...BaseService.getFilterResultProject(),
+              ...LogService.getFilterResultProject(),
             },
           },
           ...sorts,
-          {
-            $skip: skip,
-          },
-          {
-            $limit: limit,
-          },
+          ...BaseService.getFilterSkip(skip, limit),
         ],
-        count: [
-          {
-            $match: {
-              ...fields,
-            },
-          },
-          {
-            $group: {
-              _id: '$_id',
-            },
-          },
-          {
-            $count: 'totalCount',
-          },
-        ],
+        count: [...query, ...BaseService.getFilterCount()],
       },
     },
   ];

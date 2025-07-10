@@ -1,12 +1,19 @@
 const mongoose = require('mongoose');
 
-const { Dates, Texts } = require('@/helpers');
+const { BaseService } = require('./baseService');
+const { RoleService } = require('./roleService');
+const { DepartmentService } = require('./departmentService');
+
+const { Texts } = require('@/helpers');
 const axios = require('axios');
 
 const bcrypt = require('bcryptjs');
 const { generate: uniqueId } = require('shortid');
 
-exports.UserUtils = {
+exports.UserService = {
+  basicFields: [],
+  populateFields: ['username', 'email', 'name', 'photo', 'isAdmin'],
+
   adminRole: '/bookwebstore-admin',
   roles: {
     '/bookwebstore-editor': '_EDITOR',
@@ -24,6 +31,100 @@ exports.UserUtils = {
     TTNH: 'TTNH',
     TTXT: 'TTXT',
     XNIN: 'XNIN',
+  },
+
+  getLookup: function (alias = '') {
+    if (alias)
+      return [
+        ...BaseService.getLookup(mongoose.model('User'), alias),
+        ...RoleService.getLookup(`${alias}.roles`, false),
+        ...DepartmentService.getLookup(`${alias}.department`),
+      ];
+
+    return [...RoleService.getLookup(`roles`, false), ...DepartmentService.getLookup(`department`)];
+  },
+
+  getFilterResultProject: function (alias = '') {
+    return {
+      ...BaseService.getResultProjectObjects(alias, false, [
+        '_id',
+        ...this.basicFields,
+        ...this.populateFields,
+      ]),
+      department: {
+        ...BaseService.getResultProjectObjects('$department', false, [
+          '_id',
+          ...DepartmentService.populateFields,
+          ...BaseService.populateFields,
+        ]),
+      },
+      roles: {
+        $map: {
+          input: '$roles',
+          as: 'role',
+          in: {
+            ...BaseService.getResultProjectObjects('$$role', false, [
+              '_id',
+              ...RoleService.populateFields,
+              ...BaseService.populateFields,
+            ]),
+          },
+        },
+      },
+    };
+  },
+
+  getFieldSelection: function (alias = '', isFirst = false) {
+    return {
+      ...BaseService.getResultProjectObjects(`$${alias ? alias : ''}`, isFirst),
+      ...BaseService.getResultProjectObjects(`$${alias ? alias : ''}`, isFirst, [
+        ...this.populateFields,
+        ...BaseService.populateFields,
+      ]),
+    };
+  },
+
+  getPopulate: function (path = 'user') {
+    return [
+      {
+        path: path,
+        select: `${this.populateFields.join(' ')} ${BaseService.populateFields.join(' ')}`,
+        populate: this.getPopulates(),
+      },
+    ];
+  },
+
+  getPopulates: function (isShowBasicFields = false) {
+    return [
+      ...DepartmentService.getPopulate('department'),
+      ...RoleService.getPopulate('roles', isShowBasicFields),
+    ];
+  },
+
+  parse: function (model, isFlowEnabledChild = false, unsetItemRemoved = true, isLimit = false) {
+    let newData = BaseService.parseUser(model, isFlowEnabledChild, unsetItemRemoved, isLimit);
+
+    if (newData.id || newData.email || newData.username) {
+      if (!isLimit) {
+        if (typeof model.roles !== 'undefined') {
+          newData.roles = [];
+          for (const role of model.roles) {
+            let item = RoleService.parse(role, true, false, isLimit);
+            if (item) {
+              newData.roles.push(item);
+            }
+          }
+        }
+
+        if (typeof model.department !== 'undefined') {
+          newData.department = DepartmentService.parse(model.department, true, false, isLimit);
+          if (typeof newData.department?.enabled !== 'undefined')
+            if (isFlowEnabledChild && !newData.type?.enabled) newData.enabled = false;
+        }
+      }
+    }
+
+    return newData;
   },
 
   validatePassword: function (password, require = false) {
@@ -69,8 +170,7 @@ exports.UserUtils = {
     if (msg) return msg;
 
     // check user id
-    const User = mongoose.model('User');
-    const itemUser = await User.findOne({
+    const itemUser = await mongoose.model('User').findOne({
       _id: id,
     });
 
@@ -87,8 +187,7 @@ exports.UserUtils = {
       user: id,
     };
 
-    const Model = mongoose.model('UserPassword');
-    const result = await new Model({
+    const result = await new mongoose.model('UserPassword')({
       ...body,
     }).save();
 
@@ -100,7 +199,6 @@ exports.UserUtils = {
   getUserById: async function (id) {
     const UserModel = mongoose.model('User');
     const RoleModel = mongoose.model('Role');
-    const CenterModel = mongoose.model('Center');
 
     const result = await UserModel.aggregate([
       {
@@ -125,37 +223,16 @@ exports.UserUtils = {
         },
       },
       {
-        $lookup: {
-          from: CenterModel.collection.name,
-          localField: 'roleInfo.centers',
-          foreignField: '_id',
-          as: 'roleCenterInfo',
-        },
-      },
-      {
-        $unwind: {
-          path: '$roleCenterInfo',
-          preserveNullAndEmptyArrays: true,
-        },
-      },
-      {
         $group: {
           _id: '$_id',
           enabled: { $first: '$enabled' },
+          username: { $first: '$username' },
           email: { $first: '$email' },
           name: { $first: '$name' },
           surname: { $first: '$surname' },
           created: { $first: '$created' },
           keyword: { $first: '$keyword' },
           isAdmin: { $first: '$isAdmin' },
-          centers: {
-            $addToSet: {
-              _id: '$roleCenterInfo._id',
-              name: '$roleCenterInfo.name',
-              enabled: '$roleCenterInfo.enabled',
-              removed: '$roleCenterInfo.removed',
-            },
-          },
         },
       },
     ]);
@@ -197,12 +274,13 @@ exports.UserUtils = {
     }
 
     const now = new Date();
-    const keyword = Texts.join([email, name]);
+    // const keyword = Texts.join([email, name]);
     // Create User
     if (!user) {
       if (!enabled) return false;
 
       const body = {
+        username: email,
         email: email,
         name: name,
         isAdmin: isAdmin,
@@ -212,8 +290,8 @@ exports.UserUtils = {
         updated: now,
         createdBy: null,
         updatedBy: null,
-        keywordShort: keyword,
-        keyword: Texts.join([Dates.format(now, true), keyword]),
+        // keywordShort: keyword,
+        // keyword: Texts.join([Dates.format(now, true), keyword]),
       };
       const result = await new Model({
         ...body,
@@ -230,8 +308,8 @@ exports.UserUtils = {
         isAdmin: isAdmin,
         enabled: enabled,
         roles: roleIds,
-        keywordShort: keyword,
-        keyword: Texts.join([Dates.format(user.created, true), Dates.format(now, true), keyword]),
+        // keywordShort: keyword,
+        // keyword: Texts.join([Dates.format(user.created, true), Dates.format(now, true), keyword]),
       };
 
       await Model.findOneAndUpdate({ _id: user._id, removed: false }, body).exec();
@@ -258,5 +336,9 @@ exports.UserUtils = {
     } catch (error) {}
 
     return null;
+  },
+
+  objectToString: function (item) {
+    return BaseService.objectToString(item, [...this.basicFields, ...this.populateFields, 'roles']);
   },
 };

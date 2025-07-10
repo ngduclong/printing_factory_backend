@@ -1,10 +1,15 @@
 const mongoose = require('mongoose');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
 
 const schema_values = {
-  ...BaseUtils.getSchema(),
+  ...BaseService.getSchema(),
 
   employee: { type: mongoose.Schema.ObjectId, ref: 'Employee', required: true },
+  salaryVersion: { type: mongoose.Schema.ObjectId, ref: 'SalaryVersion', required: false },
+
+  price: { type: mongoose.Schema.ObjectId, ref: 'Price', required: false },
+  priceVersion: { type: mongoose.Schema.ObjectId, ref: 'PriceVersion', required: false },
+
   total: { type: Number, default: 0 },
 
   startDate: { type: Date, index: true },
@@ -14,6 +19,6 @@ const schema_values = {
 };
 
 const schema = new mongoose.Schema(schema_values);
-BaseUtils.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
+BaseService.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
 
 module.exports = mongoose.model('Worker', schema);

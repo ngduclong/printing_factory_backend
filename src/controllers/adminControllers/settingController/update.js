@@ -1,9 +1,11 @@
 const { migrate } = require('./migrate');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
+const { SettingService } = require('@/services/settingService');
+const { LogService } = require('@/services/logService');
 
 const { Models } = require('@/models/utils/models');
-const { LogUtils } = require('@/models/utils/logUtils');
 const { Texts, Dates, Files, Reponses } = require('@/helpers');
+const { ACTION_LOG } = require('@/constants');
 
 const update = async (Model, req, res) => {
   let { id, settingKey, valueType, settingValue, file, enabled } = req.body;
@@ -13,7 +15,7 @@ const update = async (Model, req, res) => {
   enabled = enabled ? true : false;
 
   // check item
-  if (await Models.isSettingKeyExist(Model, id, settingKey))
+  if (await Models.isItemExist(Model, id, { settingKey: settingKey }))
     return res.status(403).json(Reponses.error('Key already exist'));
 
   // get item
@@ -47,21 +49,16 @@ const update = async (Model, req, res) => {
     new: true, // return the new result instead of the old one
     runValidators: true,
   })
-    .populate(BaseUtils.getPopulate())
+    .populate(BaseService.getPopulate())
     .exec();
 
   if (result) {
-    const logDetail = LogUtils.parseLogDetail(Model.modelName, result);
-    if (LogUtils.parseLogDetail(Model.modelName, item) != logDetail) {
-      LogUtils.addLog(
-        [result._id],
-        Model.modelName,
-        `update_${Model.modelName}`,
-        logDetail,
-        req.user.id
-      );
-    }
-    return res.status(200).json(Reponses.success(migrate(result)));
+    const oldResult = SettingService.objectToString(item);
+    if (oldResult != SettingService.objectToString(result))
+      LogService.log(Model.modelName, item._id, ACTION_LOG.Update, oldResult, req.user.id);
+
+    // return res.status(200).json(Reponses.success(migrate(result)));
+    return res.status(200).json(Reponses.success(null));
   }
 
   return res.status(403).json(Reponses.error('Failed'));

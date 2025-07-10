@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const authUserSSO = require('./authUserSSO');
-const { UserUtils } = require('@/models/utils/userUtils');
+const { UserService } = require('@/services/userService');
 
 const loginSSO = async (req, res, profile, { userModel }) => {
   const UserPasswordModel = mongoose.model(userModel + 'Password');
@@ -17,7 +17,7 @@ const loginSSO = async (req, res, profile, { userModel }) => {
     return;
   }
 
-  let rs = await UserUtils.updateUserFromSSO(
+  let rs = await UserService.updateUserFromSSO(
     profile.email,
     profile.full_name,
     profile.groups,
@@ -34,15 +34,9 @@ const loginSSO = async (req, res, profile, { userModel }) => {
     return;
   }
 
-  const user = await UserModel.findOne({ email: profile.email, removed: false }).populate({
-    path: 'roles',
-    select:
-      'name isShowAutoTv isClientEditer isClientGroupEditer isVideoEditer isShowFhubTv isFhubTvEditer enabled removed centers',
-    populate: {
-      path: 'centers',
-      select: 'name code enabled removed',
-    },
-  });
+  const user = await UserModel.findOne({ email: profile.email, removed: false }).populate(
+    UserService.getPopulates()
+  );
 
   if (!user) {
     res.status(200).cookie('auth', 'not_permission', {
@@ -64,6 +58,17 @@ const loginSSO = async (req, res, profile, { userModel }) => {
 
     res.redirect('/login');
     return;
+  }
+
+  user.role = RoleService.parseRoles(user.roles, user.isAdmin);
+  if (!user.isAdmin && !user.role) {
+    res.status(200).cookie('auth', 'notPermission', {
+      maxAge: 60000,
+      secure: false,
+      path: '/',
+    });
+
+    res.redirect('/login');
   }
 
   authUserSSO(req, res, { user, UserPasswordModel });

@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
 
 const schema_values = {
-  ...BaseUtils.getSchema(),
+  ...BaseService.getSchema(),
 
   settingCategory: {
     type: String,
@@ -31,6 +31,6 @@ const schema_values = {
 };
 
 const schema = new mongoose.Schema(schema_values);
-BaseUtils.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
+BaseService.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
 
 module.exports = mongoose.model('Setting', schema);

@@ -12,21 +12,18 @@ const logout = async (req, res, { userModel }) => {
     }
   ).exec();
 
-  req.session.token = null;
-  res
-    .clearCookie('token', {
-      maxAge: null,
-      sameSite: 'none',
-      httpOnly: true,
-      secure: true,
-      domain: req.hostname,
-      Path: '/',
-    })
-    .json({
-      success: true,
-      result: {},
-      message: 'Successfully logout',
-    });
+  req.session.destroy();
+  res.clearCookie('token', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: false,
+    path: '/',
+  });
+  res.json({
+    success: true,
+    result: {},
+    message: 'Successfully logout',
+  });
 };
 
 module.exports = logout;

@@ -1,14 +1,19 @@
 const mongoose = require('mongoose');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
 
 const schema_values = {
-  ...BaseUtils.getSchema(),
+  ...BaseService.getSchema(),
 
+  username: {
+    type: String,
+    trim: true,
+    required: true,
+  },
   email: {
     type: String,
     lowercase: true,
     trim: true,
-    required: true,
+    required: false,
   },
   name: { type: String },
   photo: {
@@ -18,6 +23,7 @@ const schema_values = {
 
   userId: { type: String, required: false },
   roles: [{ type: mongoose.Schema.ObjectId, ref: 'Role' }],
+  department: { type: mongoose.Schema.ObjectId, ref: 'Department' },
 
   isAdmin: {
     type: Boolean,
@@ -26,6 +32,6 @@ const schema_values = {
 };
 
 const schema = new mongoose.Schema(schema_values);
-BaseUtils.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
+BaseService.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
 
 module.exports = mongoose.model('User', schema);

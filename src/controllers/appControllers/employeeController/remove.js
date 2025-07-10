@@ -1,8 +1,11 @@
 const mongoose = require('mongoose');
 const WorkerModel = mongoose.model('Worker');
+const { EmployeeService } = require('@/services/employeeService');
+const { LogService } = require('@/services/logService');
 
 const { Models } = require('@/models/utils/models');
 const { Reponses } = require('@/helpers');
+const { ACTION_LOG } = require('@/constants');
 
 const remove = async (Model, req, res) => {
   let ids = req.query.ids ? req.query.ids.split(',') : [];
@@ -33,6 +36,16 @@ const remove = async (Model, req, res) => {
   ).exec();
 
   if (result) {
+    items.forEach((item) => {
+      LogService.log(
+        Model.modelName,
+        item._id,
+        ACTION_LOG.Delete,
+        EmployeeService.objectToString(item),
+        req.user.id
+      );
+    });
+
     return res.status(200).json(Reponses.success(null));
   } else {
     return res.status(403).json(Reponses.error("Can't delete"));

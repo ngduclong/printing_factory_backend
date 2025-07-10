@@ -1,8 +1,11 @@
-const { migrate } = require('./migrate');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+// const { migrate } = require('./migrate');
+const { BaseService } = require('@/services/baseService');
+const { WorkerService } = require('@/services/workerService');
+const { LogService } = require('@/services/logService');
 
 const { Models } = require('@/models/utils/models');
-const { Texts, Dates, Reponses } = require('@/helpers');
+const { Texts, Reponses } = require('@/helpers');
+const { ACTION_LOG } = require('@/constants');
 
 const update = async (Model, req, res) => {
   let { counter, counting, device, enabled } = req.body;
@@ -14,7 +17,7 @@ const update = async (Model, req, res) => {
   if (typeof device != 'string') device = device?.id;
 
   // check item
-  if (await Models.isItemExist(Model, id, null, code, null))
+  if (await Models.isItemExist(Model, id, { code: code }))
     return res.status(403).json(Reponses.error('Item code already exist'));
 
   // get item
@@ -22,7 +25,6 @@ const update = async (Model, req, res) => {
   if (!item) return res.status(403).json(Reponses.error('Item not exist'));
 
   const updated = new Date();
-  const keyword = ''; //Texts.join([counter, counting]);
   const body = {
     counter: counter,
     counting: counting,
@@ -30,19 +32,22 @@ const update = async (Model, req, res) => {
     enabled: enabled,
     updated: updated,
     updatedBy: req.user.id,
-    keywordShort: keyword,
-    keyword: Texts.join([Dates.format(item.created, true), Dates.format(updated, true), keyword]),
   };
 
   const result = await Model.findOneAndUpdate({ _id: id, removed: false }, body, {
     new: true, // return the new result instead of the old one
     runValidators: true,
   })
-    .populate(BaseUtils.getPopulate())
+    .populate(BaseService.getPopulate())
     .exec();
 
   if (result) {
-    return res.status(200).json(Reponses.success(migrate(result)));
+    const oldResult = WorkerService.objectToString(item);
+    if (oldResult != WorkerService.objectToString(result))
+      LogService.log(Model.modelName, item._id, ACTION_LOG.Update, oldResult, req.user.id);
+
+    // return res.status(200).json(Reponses.success(migrate(result)));
+    return res.status(200).json(Reponses.success(null));
   }
 
   return res.status(403).json(Reponses.error('Failed'));

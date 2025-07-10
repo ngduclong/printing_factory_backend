@@ -1,18 +1,34 @@
 const { migrate } = require('./migrate');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
+const { TaskService } = require('@/services/taskService');
+const { LogService } = require('@/services/logService');
 
 const { Models } = require('@/models/utils/models');
-const { TaskUtils } = require('@/models/utils/taskUtils');
-const { Validates, Texts, Dates, Reponses } = require('@/helpers');
-const { TaskItemUtils } = require('@/models/utils/taskItemUtils');
-const { TASK_STATUS } = require('@/constants');
+const { Validates, Texts, Reponses } = require('@/helpers');
+// const { TaskItemService } = require('@/services/taskItemService');
+const { TASK_STATUS, ACTION_LOG } = require('@/constants');
 
 const update = async (Model, req, res) => {
-  let { id, name, quantity, productName, productSize, description, enabled } = req.body;
+  let {
+    id,
+    name,
+    quantity,
+    productName,
+    productSize,
+    barcode,
+    contractNo,
+    customer,
+    description,
+    enabled,
+  } = req.body;
+
   name = Texts.parser(name);
   quantity = Texts.parseInt(quantity, null);
   productName = Texts.parser(productName);
   productSize = Texts.parser(productSize);
+  barcode = Texts.parser(barcode);
+  contractNo = Texts.parser(contractNo);
+  customer = Texts.parser(customer);
   description = Texts.parser(description);
   enabled = enabled ? true : false;
 
@@ -21,54 +37,67 @@ const update = async (Model, req, res) => {
   if (!Validates.isTaskCode(name)) return res.status(403).json(Reponses.error('Task invalid'));
 
   // check item
-  if (await Models.isItemExist(Model, id, name, null, null))
+  if (await Models.isItemExist(Model, id, { name: name }))
     return res.status(403).json(Reponses.error('Task name already exist'));
 
   // get item
   const item = await Models.getItemById(Model, id);
   if (!item) return res.status(403).json(Reponses.error('Item not exist'));
 
+  let newItem = Models.clone(item);
   const isChangeStatusCompleted =
-    item.status == TASK_STATUS.Processed && task.status == TASK_STATUS.Completed;
+    (newItem.status == TASK_STATUS.Processed && task.status == TASK_STATUS.Completed) ||
+    (newItem.status == TASK_STATUS.Completed && task.status == TASK_STATUS.Processed);
 
-  item.name = name;
-  item.quantity = quantity;
-  item.productName = productName;
-  item.productSize = productSize;
-  item.description = description;
-  item.enabled = enabled;
-  item.updatedBy = req.user.id;
-  item.docDate = task.docDate;
-  item.updated = new Date();
+  newItem.name = name;
+  newItem.quantity = quantity;
+  newItem.productName = productName;
+  newItem.productSize = productSize;
+  newItem.barcode = barcode;
+  newItem.contractNo = contractNo;
+  newItem.customer = customer;
+  newItem.description = description;
+  newItem.enabled = enabled;
+  newItem.updatedBy = req.user.id;
+  newItem.docDate = task.docDate;
+  newItem.updated = new Date();
 
-  if (isChangeStatusCompleted) item.status = task.status;
+  if (isChangeStatusCompleted) newItem.status = task.status;
 
   const body = {
-    name: item.name,
-    quantity: item.quantity,
-    productName: item.productName,
-    productSize: item.productSize,
-    description: item.description,
+    name: newItem.name,
+    quantity: newItem.quantity,
+    productName: newItem.productName,
+    productSize: newItem.productSize,
+    barcode: newItem.barcode,
+    contractNo: newItem.contractNo,
+    customer: newItem.customer,
+    description: newItem.description,
     docDate: task.docDate,
     // complatedDate: task.complatedDate,
-    status: item.status,
-    enabled: item.enabled,
-    updated: item.updated,
-    updatedBy: item.updatedBy,
-    ...(await TaskUtils.getKeyword(item)),
+    status: newItem.status,
+    enabled: newItem.enabled,
+    updated: newItem.updated,
+    updatedBy: newItem.updatedBy,
+    // ...(await TaskService.getKeyword(newItem)),
   };
 
   const result = await Model.findOneAndUpdate({ _id: id, removed: false }, body, {
     new: true, // return the new result instead of the old one
     runValidators: true,
   })
-    .populate(BaseUtils.getPopulate())
+    .populate(BaseService.getPopulate())
     .exec();
 
   if (result) {
-    // if (isChangeStatusCompleted) await TaskItemUtils.setAllStatusCompletedByTaskId(item.id);
+    // if (isChangeStatusCompleted) await TaskItemService.setAllStatusCompletedByTaskId(item.id);
 
-    return res.status(200).json(Reponses.success(migrate(result)));
+    const oldResult = TaskService.objectToString(item);
+    if (oldResult != TaskService.objectToString(result))
+      LogService.log(Model.modelName, item._id, ACTION_LOG.Update, oldResult, req.user.id);
+
+    // return res.status(200).json(Reponses.success(migrate(result)));
+    return res.status(200).json(Reponses.success(null));
   }
 
   return res.status(403).json(Reponses.error('Failed'));

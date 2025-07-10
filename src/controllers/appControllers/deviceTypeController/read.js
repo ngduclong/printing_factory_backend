@@ -1,29 +1,10 @@
 const { migrate } = require('./migrate');
+const { Models } = require('@/models/utils/models');
+const { Reponses } = require('@/helpers');
 
 const read = async (Model, req, res) => {
-  // Find document by id
-  let result = await Model.findOne({
-    _id: req.params.id,
-    removed: false,
-  }).exec();
-  // If no results found, return document not found
-  if (!result) {
-    return res.status(404).json({
-      success: false,
-      result: null,
-      message: 'Item not exist',
-    });
-  } else {
-    // Return success resposne
-
-    const migratedData = migrate(result);
-
-    return res.status(200).json({
-      success: true,
-      result: migratedData,
-      message: 'Successfully',
-    });
-  }
+  const result = await Models.getItem(Model, { _id: req.params.id });
+  return res.status(200).json(Reponses.success(migrate(result, true)));
 };
 
 module.exports = read;

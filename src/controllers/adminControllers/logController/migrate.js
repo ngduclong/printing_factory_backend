@@ -1,5 +1,5 @@
-const { LogUtils } = require('@/models/utils/logUtils');
+const { LogService } = require('@/services/logService');
 
-exports.migrate = (result, isFlowEnabledChild = false) => {
-  return LogUtils.parse(result, isFlowEnabledChild);
+exports.migrate = (result, isFlowEnabledChild = false, isLimit = false) => {
+  return LogService.parse(result, isFlowEnabledChild, false, isLimit);
 };

@@ -1,6 +1,9 @@
 const jwt = require('jsonwebtoken');
 
 const mongoose = require('mongoose');
+const { ROLE } = require('@/constants');
+const { UserService } = require('@/services/userService');
+const { RoleService } = require('@/services/roleService');
 
 const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SECRET' }) => {
   try {
@@ -27,15 +30,9 @@ const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SE
       });
 
     const userPasswordPromise = UserPassword.findOne({ user: verified.id, removed: false });
-    const userPromise = User.findOne({ _id: verified.id, removed: false }).populate({
-      path: 'roles',
-      select:
-        'name isShowAutoTv isClientEditer isClientGroupEditer isVideoEditer isShowFhubTv isFhubTvEditer enabled removed centers',
-      populate: {
-        path: 'centers',
-        select: 'name code enabled removed',
-      },
-    });
+    const userPromise = User.findOne({ _id: verified.id, removed: false }).populate(
+      UserService.getPopulates(true)
+    );
 
     const [user, userPassword] = await Promise.all([userPromise, userPasswordPromise]);
 
@@ -70,112 +67,98 @@ const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SE
       return;
     }
 
-    let roles = [];
-    if (user.roles) {
-      for (const role of user.roles) {
-        if (role.centers) {
-          if (!role.enabled || role.removed) continue;
-
-          for (let center of role.centers) {
-            if (!center.enabled || center.removed) continue;
-
-            if (!role.isShowAutoTv && !role.isShowFhubTv) continue;
-
-            const item = roles.find((x) => x.code === center.code);
-            if (item) {
-              // isShow AutoTv
-              if (!item['isShowAutoTv'] && role.isShowAutoTv) item['isShowAutoTv'] = true;
-
-              if (!item['isClientEditer'] && role.isClientEditer) item['isClientEditer'] = true;
-
-              if (!item['isClientGroupEditer'] && role.isClientGroupEditer)
-                item['isClientGroupEditer'] = true;
-
-              if (!item['isVideoEditer'] && role.isVideoEditer) item['isVideoEditer'] = true;
-
-              // isShow FhubTv
-              if (!item['isShowFhubTv'] && role.isShowFhubTv) item['isShowFhubTv'] = true;
-
-              if (!item['isFhubTvEditer'] && role.isFhubTvEditer) item['isFhubTvEditer'] = true;
-            } else {
-              roles.push({
-                name: center.name,
-                code: center.code,
-                isShowAutoTv: role.isShowAutoTv,
-                isClientEditer: role.isClientEditer,
-                isClientGroupEditer: role.isClientGroupEditer,
-                isVideoEditer: role.isVideoEditer,
-                isShowFhubTv: role.isShowFhubTv,
-                isFhubTvEditer: role.isFhubTvEditer,
-              });
-            }
-          }
-        }
-      }
-      roles.sort((a, b) => a.code.localeCompare(b.code));
-    }
+    user.role = RoleService.parseRoles(user.roles, user.isAdmin);
     userData = {
       id: user.id,
+      username: user.username,
       name: user.name,
       isAdmin: user.isAdmin,
       email: user.email,
+      department: user.department?.name || null,
       photo: user.photo,
-      roles: roles.sort(),
+      role: user.role,
     };
-
-    const controllerEdit = ['create', 'update'];
-    const modelReadonly = ['center', 'bookstore'];
 
     // validate roles
     if (!user.isAdmin) {
-      const path = req.url.split('/');
-      const model = path[1];
-      const controller = path[2];
-      const center = path[3] ? path[3].split('?')[0] : 'all';
+      const path = req.originalUrl.split('/');
+      const apiPath = path[2];
+      let model = path[3];
+      const controller = path[4];
+      // const center = path[3] ? path[3].split('?')[0] : 'all';
       let isPassed = false;
 
-      if (req.url.startsWith('/admins/')) {
-        return res.status(403).json({
-          success: false,
-          result: null,
-          user: userData,
-          message: "User isn't permission.",
-        });
-      }
+      if (user.role) {
+        if (apiPath == 'report') model = 'report';
 
-      const role = roles.find((x) => x.code === center);
-
-      if (role) {
-        if (controllerEdit.includes(controller)) {
-          // switch (model) {
-          //   case 'client':
-          //     if (role.isShowAutoTv && role.isClientEditer) isPassed = true;
-          //     break;
-          //   case 'clientgroup':
-          //     if (role.isShowAutoTv && role.isClientGroupEditer) isPassed = true;
-          //     break;
-          //   case 'video':
-          //     if (role.isShowAutoTv && role.isVideoEditer) isPassed = true;
-          //     break;
-          //   case 'fhubtv':
-          //     if (role.isShowFhubTv && role.isFhubTvEditer) isPassed = true;
-          //     break;
-          // }
-        } else {
-          isPassed = true;
+        const role = user.role[model];
+        if (role) {
+          switch (controller) {
+            case 'exportList':
+            case 'listAll':
+            case 'list':
+              if (
+                role.includes(ROLE.Read) ||
+                role.includes(ROLE.Create) ||
+                role.includes(ROLE.Update) ||
+                role.includes(ROLE.Delete)
+              )
+                isPassed = true;
+              break;
+            case 'create':
+              if (role.includes(ROLE.Create)) isPassed = true;
+              break;
+            case 'update':
+              if (role.includes(ROLE.Update)) isPassed = true;
+              break;
+            case 'delete':
+              if (role.includes(ROLE.Delete)) isPassed = true;
+              break;
+          }
         }
       }
 
-      if (modelReadonly.includes(center) && !controllerEdit.includes(controller)) isPassed = true;
+      if (req.baseUrl.startsWith('/api/profile') && user.role) isPassed = true;
 
-      if (req.baseUrl.startsWith('/api/profile')) isPassed = true;
+      if (!isPassed) {
+        if (controller == 'listAll') {
+          switch (model) {
+            case 'user':
+              isPassed = true;
+              break;
+            case 'role':
+              if (RoleService.canRead(user.role['user'])) isPassed = true;
+              break;
+            case 'devicetype':
+              if (RoleService.canRead(user.role['device'])) isPassed = true;
+              break;
+            case 'device':
+              if (RoleService.canRead(user.role['device'])) isPassed = true;
+              else if (RoleService.canRead(user.role['report'])) isPassed = true;
+              break;
+            case 'department':
+              if (RoleService.canRead(user.role['employee'])) isPassed = true;
+              else if (RoleService.canRead(user.role['user'])) isPassed = true;
+              else if (RoleService.canRead(user.role['report'])) isPassed = true;
+              break;
+            case 'employee':
+              if (RoleService.canRead(user.role['employee'])) isPassed = true;
+              else if (RoleService.canRead(user.role['report'])) isPassed = true;
+              break;
+            case 'price':
+              if (RoleService.canRead(user.role['price'])) isPassed = true;
+              else if (RoleService.canRead(user.role['report'])) isPassed = true;
+              break;
+          }
+        }
+      }
 
       if (!isPassed) {
         return res.status(403).json({
           success: false,
           result: null,
           user: userData,
-          message: "User isn't permission.",
+          message: "Your account isn't permission",
         });
       }
     }

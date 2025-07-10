@@ -1,5 +1,5 @@
-const { DeviceUtils } = require('@/models/utils/deviceUtils');
+const { DeviceService } = require('@/services/deviceService');
 
-exports.migrate = (result, isFlowEnabledChild = false) => {
-  return DeviceUtils.parse(result, isFlowEnabledChild);
+exports.migrate = (result, isFlowEnabledChild = false, isLimit = false) => {
+  return DeviceService.parse(result, isFlowEnabledChild, false, isLimit);
 };

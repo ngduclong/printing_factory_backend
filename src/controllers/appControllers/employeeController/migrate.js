@@ -1,5 +1,5 @@
-const { EmployeeUtils } = require('@/models/utils/employeeUtils');
+const { EmployeeService } = require('@/services/employeeService');
 
-exports.migrate = (result) => {
-  return EmployeeUtils.parse(result);
+exports.migrate = (result, isFlowEnabledChild = false, isLimit = false) => {
+  return EmployeeService.parse(result, isFlowEnabledChild, false, isLimit);
 };

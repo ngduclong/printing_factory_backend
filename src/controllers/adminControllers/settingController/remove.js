@@ -1,6 +1,9 @@
 const { Models } = require('@/models/utils/models');
+const { SettingService } = require('@/services/settingService');
+const { LogService } = require('@/services/logService');
+
 const { Reponses } = require('@/helpers');
-const { LogUtils } = require('@/models/utils/logUtils');
+const { ACTION_LOG } = require('@/constants');
 
 const remove = async (Model, req, res) => {
   let ids = req.query.ids ? req.query.ids.split(',') : [];
@@ -27,7 +30,16 @@ const remove = async (Model, req, res) => {
   ).exec();
 
   if (result) {
-    LogUtils.addLog(ids, Model.modelName, `remove_${Model.modelName}`, '', req.user.id);
+    items.forEach((item) => {
+      LogService.log(
+        Model.modelName,
+        item._id,
+        ACTION_LOG.Delete,
+        SettingService.objectToString(item),
+        req.user.id
+      );
+    });
+
     return res.status(200).json(Reponses.success(null));
   } else {
     return res.status(403).json(Reponses.error("Can't delete"));

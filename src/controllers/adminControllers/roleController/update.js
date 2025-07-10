@@ -1,83 +1,74 @@
-const { migrate } = require('./migrate');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+// const { migrate } = require('./migrate');
+const { BaseService } = require('@/services/baseService');
+const { RoleService } = require('@/services/roleService');
+const { LogService } = require('@/services/logService');
 
-const mongoose = require('mongoose');
-const CenterModel = mongoose.model('Center');
-const BookstoreModel = mongoose.model('Bookstore');
-
-const { Texts, Dates, Reponses } = require('@/helpers');
+const { Texts, Reponses } = require('@/helpers');
 const { Models } = require('@/models/utils/models');
+const { ACTION_LOG } = require('@/constants');
 
 const update = async (Model, req, res) => {
   let {
     id,
-    code,
     name,
-    isShowFhubTv,
-    isFhubTvEditer,
-    isShowAutoTv,
-    isClientGroupEditer,
-    isClientEditer,
-    isVideoEditer,
+    taskRoles,
+    deviceTypeRoles,
+    deviceRoles,
+    departmentRoles,
+    employeeRoles,
+    reportRoles,
+    priceRoles,
+    roleRoles,
+    userRoles,
+    settingRoles,
+    logRoles,
     enabled,
   } = req.body;
   name = Texts.parser(name);
-  code = Texts.parser(code);
-  isShowFhubTv = isShowFhubTv ? true : false;
-  isFhubTvEditer = isFhubTvEditer ? true : false;
-  isShowAutoTv = isShowAutoTv ? true : false;
-  isClientGroupEditer = isClientGroupEditer ? true : false;
-  isClientEditer = isClientEditer ? true : false;
-  isVideoEditer = isVideoEditer ? true : false;
   enabled = enabled ? true : false;
-  const role = Models.parseRole(req.body);
 
   // check item
-  if (await Models.isItemExist(Model, id, null, code))
-    return res.status(403).json(Reponses.error('Item code already exist'));
-
-  // check center
-  const centerIds = role.centers.map((x) => x.id);
-  const rsCenterMsg = await Models.isExistIds(CenterModel, centerIds);
-  if (rsCenterMsg) return res.status(403).json(Reponses.error(rsCenterMsg));
-
-  // check bookstore
-  const bsIds = role.bookstores.map((x) => x.id);
-  const rsBsMsg = await Models.isExistIds(BookstoreModel, bsIds);
-  if (rsBsMsg) return res.status(403).json(Reponses.error(rsBsMsg));
+  if (await Models.isItemExist(Model, id, { name: name }))
+    return res.status(403).json(Reponses.error('Item name already exist'));
 
   // get item
   const item = await Models.getItemById(Model, id);
   if (!item) return res.status(403).json(Reponses.error('Item not exist'));
 
   const updated = new Date();
-  const keyword = Texts.join([name, code]);
   const body = {
     name: name,
-    code: code,
-    isShowFhubTv: isShowFhubTv,
-    isFhubTvEditer: isFhubTvEditer,
-    isShowAutoTv: isShowAutoTv,
-    isClientEditer: isClientEditer,
-    isClientGroupEditer: isClientGroupEditer,
-    isVideoEditer: isVideoEditer,
-    centers: centerIds,
-    bookstores: bsIds,
+    taskRoles: taskRoles,
+    deviceTypeRoles: deviceTypeRoles,
+    deviceRoles: deviceRoles,
+    departmentRoles: departmentRoles,
+    employeeRoles: employeeRoles,
+    reportRoles: reportRoles,
+    priceRoles: priceRoles,
+    roleRoles: roleRoles,
+    userRoles: userRoles,
+    settingRoles: settingRoles,
+    logRoles: logRoles,
     enabled: enabled,
     updated: updated,
     updatedBy: req.user.id,
-    keywordShort: keyword,
-    keyword: Texts.join([Dates.format(item.created, true), Dates.format(updated, true), keyword]),
   };
 
   const result = await Model.findOneAndUpdate({ _id: id, removed: false }, body, {
     new: true, // return the new result instead of the old one
     runValidators: true,
   })
-    .populate(BaseUtils.getPopulate())
+    .populate(BaseService.getPopulate())
     .exec();
 
-  if (result) return res.status(200).json(Reponses.success(migrate(result)));
+  if (result) {
+    const oldResult = RoleService.objectToString(item);
+    if (oldResult != RoleService.objectToString(result))
+      LogService.log(Model.modelName, item._id, ACTION_LOG.Update, oldResult, req.user.id);
+
+    // return res.status(200).json(Reponses.success(migrate(result)));
+    return res.status(200).json(Reponses.success(null));
+  }
 
   return res.status(403).json(Reponses.error('Failed'));
 };

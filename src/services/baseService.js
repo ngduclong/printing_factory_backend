@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-exports.BaseUtils = {
+exports.BaseService = {
   basicFields: ['name'],
   populateFields: ['enabled', 'removed'],
   dateFields: ['created', 'updated'],
@@ -70,8 +70,8 @@ exports.BaseUtils = {
       return acc;
     }, {});
   },
-  getLookup: function (Model, alias = '') {
-    return [
+  getLookup: function (Model, alias = '', hasUnWind = true) {
+    let rs = [
       {
         $lookup: {
           from: Model.collection.name,
@@ -80,13 +80,18 @@ exports.BaseUtils = {
           as: `${alias}`,
         },
       },
-      {
+    ];
+
+    if (hasUnWind) {
+      rs.push({
         $unwind: {
           path: `$${alias}`,
           preserveNullAndEmptyArrays: true,
         },
-      },
-    ];
+      });
+    }
+
+    return rs;
   },
 
   getFilterLookup: function (alias = '') {
@@ -153,138 +158,88 @@ exports.BaseUtils = {
     ];
   },
 
-  parse: function (model) {
+  parse: function (model, isLimit = false) {
     let newData = {};
 
-    if (model.id) {
-      newData.id = model.id;
-    } else if (model._id) {
-      newData.id = model._id;
-    }
+    if (model.id) newData.id = model.id;
+    else if (model._id) newData.id = model._id;
 
-    if (typeof model.name !== 'undefined') {
-      newData.name = model.name;
-    }
-    if (typeof model.email !== 'undefined') {
-      newData.email = model.email;
-    }
+    if (typeof model.name !== 'undefined') newData.name = model.name;
+    if (typeof model.email !== 'undefined') newData.email = model.email;
 
     if (newData.id || newData.name || newData.email) {
-      if (typeof model.keyword !== 'undefined') {
-        newData.keyword = model.keyword;
-      }
-      if (typeof model.enabled !== 'undefined') {
-        newData.enabled = model.enabled;
-      }
-      if (typeof model.created !== 'undefined') {
-        newData.created = model.created;
-      }
-      if (typeof model.updated !== 'undefined') {
-        newData.updated = model.updated;
+      if (!isLimit) {
+        if (typeof model.username !== 'undefined') newData.username = model.username;
+        if (typeof model.keyword !== 'undefined') newData.keyword = model.keyword;
+        if (typeof model.created !== 'undefined') newData.created = model.created;
+        if (typeof model.updated !== 'undefined') newData.updated = model.updated;
+
+        if (typeof model.createdBy !== 'undefined')
+          newData.createdBy = this.parseUser(model.createdBy, false, true, true);
+        if (typeof model.updatedBy !== 'undefined')
+          newData.updatedBy = this.parseUser(model.updatedBy, false, true, true);
       }
 
-      if (typeof model.createdBy !== 'undefined') {
-        newData.createdBy = this.parseUser(model.createdBy);
-      }
-
-      if (typeof model.updatedBy !== 'undefined') {
-        newData.updatedBy = this.parseUser(model.updatedBy);
-      }
+      if (typeof model.enabled !== 'undefined') newData.enabled = model.enabled;
     }
 
     return newData;
   },
-  parseUser: function (model, isFlowEnabledChild = false, unsetItemRemoved = true) {
-    if (!model) {
-      return null;
+  parseUser: function (
+    model,
+    isFlowEnabledChild = false,
+    unsetItemRemoved = true,
+    isLimit = false
+  ) {
+    if (!model) return null;
+    if (model.removed && unsetItemRemoved) return null;
+
+    let newData = this.parse(model, isLimit);
+    if (newData.id || newData.email || newData.username) {
+      if (!isLimit) {
+        if (typeof model.password !== 'undefined') newData.password = model.password;
+        if (typeof model.isAdmin !== 'undefined') newData.isAdmin = model.isAdmin;
+      }
     }
-    if (model.removed && unsetItemRemoved) {
-      return null;
-    }
-
-    let newData = this.parse(model);
-    if (newData.id || newData.email) {
-      if (typeof model.photo !== 'undefined') {
-        newData.photo = model.photo;
-      }
-      if (typeof model.password !== 'undefined') {
-        newData.password = model.password;
-      }
-      if (typeof model.isAdmin !== 'undefined') {
-        newData.isAdmin = model.isAdmin;
-      }
-
-      if (typeof model.roles !== 'undefined') {
-        newData.roles = [];
-        for (const role of model.roles) {
-          let item = this.parseRole(role, true);
-          if (item) {
-            newData.roles.push(item);
-          }
-        }
-      }
-
-      return newData;
-    }
-
-    return null;
+    return newData;
   },
 
-  parseRole: function (model, isFlowEnabledChild = false, unsetItemRemoved = true) {
-    if (!model) {
-      return null;
+  parseRole: function (
+    model,
+    isFlowEnabledChild = false,
+    unsetItemRemoved = true,
+    isLimit = false
+  ) {
+    if (!model) return null;
+    if (model.removed && unsetItemRemoved) return null;
+
+    let newData = this.parse(model, isLimit);
+    // if (newData.id || newData.name) {
+    //   return newData;
+    // }
+
+    return newData;
+  },
+
+  mergeObject: function (keys, oldObject, newObject) {
+    for (const field of keys) {
+      if (typeof oldObject[field] !== 'undefined' && typeof newObject[field] === 'undefined')
+        newObject[field] = oldObject[field];
     }
-    if (model.removed && unsetItemRemoved) {
-      return null;
+  },
+
+  objectToString: function (item, keys = []) {
+    if (typeof item !== 'object') {
+      return '';
     }
+    if (typeof item.toObject === 'function') item = item.toObject();
 
-    let newData = this.parse(model);
-    if (newData.id || newData.name) {
-      if (typeof model.code !== 'undefined') {
-        newData.code = model.code;
-      }
-      if (typeof model.isShowFhubTv !== 'undefined') {
-        newData.isShowFhubTv = model.isShowFhubTv;
-      }
-      if (typeof model.isFhubTvEditer !== 'undefined') {
-        newData.isFhubTvEditer = model.isFhubTvEditer;
-      }
-      if (typeof model.isShowAutoTv !== 'undefined') {
-        newData.isShowAutoTv = model.isShowAutoTv;
-      }
-      if (typeof model.isClientGroupEditer !== 'undefined') {
-        newData.isClientGroupEditer = model.isClientGroupEditer;
-      }
-      if (typeof model.isClientEditer !== 'undefined') {
-        newData.isClientEditer = model.isClientEditer;
-      }
-      if (typeof model.isVideoEditer !== 'undefined') {
-        newData.isVideoEditer = model.isVideoEditer;
-      }
+    const obj = Object.keys(item).reduce((acc, key) => {
+      if (keys.length > 0 && !keys.includes(key)) return acc;
+      acc[key] = item[key];
+      return acc;
+    }, {});
 
-      // if (typeof model.centers !== 'undefined') {
-      //   newData.centers = [];
-      //   for (const center of model.centers) {
-      //     let item = this.parseCenter(center, true);
-      //     if (item) {
-      //       newData.centers.push(item);
-      //     }
-      //   }
-      // }
-
-      // if (typeof model.bookstores !== 'undefined') {
-      //   newData.bookstores = [];
-      //   for (const bookstore of model.bookstores) {
-      //     let item = this.parseBookstore(bookstore, true);
-      //     if (item) {
-      //       newData.bookstores.push(item);
-      //     }
-      //   }
-      // }
-
-      return newData;
-    }
-
-    return null;
+    return JSON.stringify(obj);
   },
 };

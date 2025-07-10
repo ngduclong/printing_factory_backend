@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
-const { UserUtils } = require('@/models/utils/userUtils');
+const { UserService } = require('@/services/userService');
 
 const logoutSSO = async (req, res, { userModel }) => {
   const UserPassword = mongoose.model(userModel + 'Password');
@@ -31,7 +31,7 @@ const logoutSSO = async (req, res, { userModel }) => {
   }
 
   // logout SSO
-  let newToken = await UserUtils.refreshIdToken(req.session?.passport?.user?.refresh_token);
+  let newToken = await UserService.refreshIdToken(req.session?.passport?.user?.refresh_token);
   if (!newToken || !newToken.id_token) {
     req.session.destroy(() => {
       res.redirect(`${process.env.OIDC_LOGOUT_REDIRECT}`);

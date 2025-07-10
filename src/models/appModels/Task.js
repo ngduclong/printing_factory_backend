@@ -1,10 +1,9 @@
 const mongoose = require('mongoose');
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { BaseService } = require('@/services/baseService');
 const { TASK_STATUS } = require('@/constants');
-const { quantity } = require('@/locale/translation/en_us');
 
 const schema_values = {
-  ...BaseUtils.getSchema(),
+  ...BaseService.getSchema(),
 
   name: { type: String, index: true },
   quantity: { type: Number },
@@ -12,17 +11,14 @@ const schema_values = {
   productName: { type: String },
   productSize: { type: String },
 
+  barcode: { type: String },
+  contractNo: { type: String },
+  customer: { type: String },
+
   description: { type: String, trim: true },
 
-  docDate: {
-    type: Date,
-    index: true,
-    default: Date.now,
-  },
-  complatedDate: {
-    type: Date,
-    index: true,
-  },
+  docDate: { type: Date, index: true, default: Date.now },
+  complatedDate: { type: Date, index: true },
   status: {
     type: String,
     default: TASK_STATUS.Pending,
@@ -38,6 +34,6 @@ const schema_values = {
 };
 
 const schema = new mongoose.Schema(schema_values);
-BaseUtils.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
+BaseService.getSchemaIndex(Object.keys(schema_values)).forEach((key) => schema.index(key));
 
 module.exports = mongoose.model('Task', schema);

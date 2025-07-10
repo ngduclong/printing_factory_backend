@@ -1,5 +1,5 @@
-const { BaseUtils } = require('@/models/utils/baseUtils');
+const { RoleService } = require('@/services/roleService');
 
-exports.migrate = (result, isFlowEnabledChild = false) => {
-  return BaseUtils.parseRole(result, isFlowEnabledChild);
+exports.migrate = (result, isFlowEnabledChild = false, isLimit = false) => {
+  return RoleService.parse(result, isFlowEnabledChild, false, isLimit);
 };

@@ -14,7 +14,7 @@ const api = async (req, res) => {
   if (data) {
     try {
       const dataEncoded = Buffer.from(data, 'base64').toString('utf-8');
-      Logger.log(`[${deviceInfo?.deviceName}][${deviceInfo?.devEui}][RECEIVE] ${dataEncoded}`);
+      Logger.log(`[RECEIVE][${deviceInfo?.deviceName}][${deviceInfo?.devEui}] ${dataEncoded}`);
 
       rs = await Devices.action(deviceInfo, Texts.parseJson(dataEncoded));
     } catch (error) {
